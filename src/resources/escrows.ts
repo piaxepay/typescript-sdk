@@ -40,10 +40,16 @@ export class EscrowsResource {
     input: EscrowCreateInput,
     requestOptions?: PiaxisRequestOptions
   ): Promise<EscrowResponse> {
+    const options = input.respondAsync
+      ? {
+          ...requestOptions,
+          headers: { ...requestOptions?.headers, Prefer: "respond-async" },
+        }
+      : requestOptions;
     const response = await this.http.post<unknown>(
       "/escrows/",
       serializeEscrowCreate(input),
-      requestOptions
+      options
     );
 
     return normalizeEscrowResponse(response);
@@ -251,6 +257,15 @@ export function normalizeEscrowResponse(payload: unknown): EscrowResponse {
           ? null
           : undefined
         : normalizeEscrowAllocationSummaryResponse(data.allocation_summary),
+    ...paymentState(data),
+  };
+}
+
+/** `funded`/`message` only when the API sent them (pending escrows). */
+function paymentState(data: Record<string, unknown>) {
+  return {
+    ...(data.funded === undefined ? {} : { funded: booleanValue(data.funded) }),
+    ...(data.message === undefined ? {} : { message: optionalString(data.message) }),
   };
 }
 
@@ -358,14 +373,15 @@ function normalizeEscrowStatusResponse(payload: unknown): EscrowStatusResponse {
   const data = asObject(payload);
 
   return {
-    escrowId: stringValue(data.escrow_id),
+    escrowId: stringValue(data.escrow_id ?? data.id),
     status: stringValue(data.status),
     amount: stringValue(data.amount),
-    currency: stringValue(data.currency),
+    currency: stringValue(data.currency ?? data.currency_code),
     paymentMethod: stringValue(data.payment_method),
     createdAt: stringValue(data.created_at),
     buyerInfo: normalizeEscrowStatusBuyerInfo(data.buyer_info),
     terms: (Array.isArray(data.terms) ? data.terms : []).map(normalizeEscrowTermStatus),
     allTermsMet: booleanValue(data.all_terms_met),
+    ...paymentState(data),
   };
 }
