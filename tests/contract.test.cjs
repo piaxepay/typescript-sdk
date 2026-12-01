@@ -478,6 +478,7 @@ test("respondAsync escrows send Prefer, accept the 202 pending body, and leave f
   assert.equal(status.currency, "UGX");
   assert.equal(status.funded, false);
   assert.equal(status.message, pending.response.message);
+  assert.equal(status.terms[0].termType, "manual_release");
 
   assert.equal(funded.status, "pending");
   assert.equal(funded.funded, undefined);

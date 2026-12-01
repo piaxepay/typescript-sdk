@@ -363,7 +363,7 @@ function normalizeEscrowTermStatus(payload: unknown): EscrowTermStatus {
   return {
     ...jsonObject(payload),
     termId: stringValue(data.term_id),
-    termType: stringValue(data.term_type),
+    termType: stringValue(data.term_type ?? data.type),
     isMet: booleanValue(data.is_met),
     metAt: optionalString(data.met_at) ?? undefined,
   };
