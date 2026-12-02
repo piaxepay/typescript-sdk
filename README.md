@@ -266,6 +266,30 @@ Merchants should expose those allocation states and actions in the same order-ma
 view where the buyer created the order so users can easily understand what remains held,
 released, or reversed.
 
+### Pending escrows (opt-in)
+
+A mobile-money payer approves the prompt on their phone, which can take a while. With
+`respondAsync: true` the SDK sends `Prefer: respond-async`: if the payer has not approved
+yet, `createEscrow` resolves (HTTP 202) with `status: "pending_payment"` and `funded: false`
+instead of failing, and the escrow is created as soon as the payment is confirmed, whichever
+processor carries it. Without the option nothing changes.
+
+```ts
+const escrow = await client.createEscrow({ ...input, respondAsync: true });
+
+if (escrow.funded === false) {
+  // Show "waiting for payment" and poll; reading the escrow also checks the payment.
+  const latest = await client.getEscrow(escrow.id);
+  // latest.status: "pending_payment" | "payment_failed" | "payment_needs_review",
+  // or the funded escrow's own status once paid (funded is then absent).
+}
+```
+
+Do not ship goods or treat the order as paid while `funded === false`. `payment_failed`
+means no escrow was created; `payment_needs_review` means Piaxis is checking the payment and
+refunds the payer if no escrow can be created. Retrying `createEscrow` with the same
+`X-Idempotency-Key` returns the same pending escrow.
+
 ## Disbursement flows
 
 Use direct disbursements for payouts that do not need escrow, and escrow disbursements when each payout item must satisfy terms before release.

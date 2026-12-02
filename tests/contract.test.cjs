@@ -412,6 +412,82 @@ test("disbursement helpers cover create, detail, list, and cancel", async () => 
   assert.ok(calls[3].headers["x-idempotency-key"]);
 });
 
+test("respondAsync escrows send Prefer, accept the 202 pending body, and leave funded escrows unchanged", async () => {
+  const pending = fixtures.escrow_create_pending;
+  const calls = [];
+  const bodies = [
+    pending.response,
+    pending.response,
+    pending.response,
+    fixtures.escrow_create.response,
+    fixtures.escrow_status.response,
+  ];
+  // The first reply is the API's 202 + Preference-Applied; the rest are plain 200s.
+  const replies = [{ status: pending.status, headers: pending.response_headers }];
+  const recordingFetch = createMockFetch(bodies, calls);
+  const client = new PiaxisClient({
+    apiKey: "test_api_key",
+    baseUrl: "https://sandbox.api.gopiaxis.com/api",
+    fetch: async (url, init) => {
+      const recorded = await recordingFetch(url, init);
+      const { status = 200, headers = {} } = replies.shift() ?? {};
+      return new Response(await recorded.text(), {
+        status,
+        headers: { "content-type": "application/json", ...headers },
+      });
+    },
+  });
+  const input = {
+    receiverId: "22222222-2222-2222-2222-222222222222",
+    amount: "50000",
+    currencyCode: "UGX",
+    paymentMethod: "mtn",
+    metadata: { channel: "marketplace" },
+    userInfo: { phone_number: "+256700000000" },
+    terms: [{ type: "manual_release", data: {} }],
+  };
+
+  const created = await client.createEscrow(
+    { ...input, respondAsync: true },
+    { headers: { "X-Idempotency-Key": "merchant-escrow-key-1" } }
+  );
+  const fetched = await client.getEscrow(created.id);
+  const status = await client.getEscrowStatus(created.id);
+  const funded = await client.createEscrow(input);
+  const fundedStatus = await client.getEscrowStatus(funded.id);
+
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].headers.prefer, "respond-async");
+  assert.equal(calls[0].headers["x-idempotency-key"], "merchant-escrow-key-1");
+  assert.equal("respondAsync" in calls[0].body, false);
+  assert.equal("respond_async" in calls[0].body, false);
+  assert.equal(calls[0].body.receiver_id, input.receiverId);
+  assert.equal(calls[3].headers.prefer, undefined);
+  assert.deepEqual(calls[3].body, calls[0].body);
+
+  for (const escrow of [created, fetched]) {
+    assert.equal(escrow.id, pending.response.id);
+    assert.equal(escrow.status, "pending_payment");
+    assert.equal(escrow.funded, false);
+    assert.equal(escrow.message, pending.response.message);
+    assert.equal(escrow.currencyCode, "UGX");
+    assert.equal(escrow.amount, "50000.00");
+  }
+  assert.equal(status.escrowId, pending.response.id);
+  assert.equal(status.status, "pending_payment");
+  assert.equal(status.currency, "UGX");
+  assert.equal(status.funded, false);
+  assert.equal(status.message, pending.response.message);
+  assert.equal(status.terms[0].termType, "manual_release");
+
+  assert.equal(funded.status, "pending");
+  assert.equal(funded.funded, undefined);
+  assert.equal(funded.message, undefined);
+  assert.equal(fundedStatus.funded, undefined);
+  assert.equal(fundedStatus.message, undefined);
+  assert.equal(fundedStatus.escrowId, fixtures.escrow_status.response.escrow_id);
+});
+
 test("escrow disbursement helpers cover create, detail, list, release, and cancel", async () => {
   const calls = [];
   const client = new PiaxisClient({

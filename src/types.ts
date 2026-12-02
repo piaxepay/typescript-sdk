@@ -124,7 +124,22 @@ export interface EscrowCreateInput {
   externalOrderId?: string | null;
   allocations?: EscrowAllocationInput[] | null;
   metadata?: JsonObject | null;
+  /**
+   * Opt in to pending escrows (sends `Prefer: respond-async`). When the payer has
+   * not approved the mobile-money prompt yet, `createEscrow` resolves with
+   * `status: "pending_payment"` and `funded: false` instead of failing; the escrow
+   * is created once the payment is confirmed. Poll `getEscrow`/`getEscrowStatus`.
+   * Off by default.
+   */
+  respondAsync?: boolean;
 }
+
+/**
+ * Escrow payment states for an opted-in escrow that is not funded yet:
+ * `pending_payment` (waiting for the payer), `payment_failed` (no escrow was
+ * created), `payment_needs_review` (being checked; the payer is refunded if needed).
+ */
+export type EscrowPaymentStatus = "pending_payment" | "payment_failed" | "payment_needs_review";
 
 export interface EscrowResponse {
   id: string;
@@ -146,6 +161,10 @@ export interface EscrowResponse {
   metadata?: JsonObject | null;
   allocations?: EscrowAllocationResponse[] | null;
   allocationSummary?: EscrowAllocationSummaryResponse | null;
+  /** `false` while an opted-in escrow waits for payment (see `EscrowPaymentStatus`). */
+  funded?: boolean;
+  /** Human-readable explanation for a pending, failed or reviewed payment. */
+  message?: string | null;
 }
 
 export interface ReleaseEscrowInput {
@@ -237,6 +256,9 @@ export interface EscrowStatusResponse {
   buyerInfo: EscrowStatusBuyerInfo;
   terms: EscrowTermStatus[];
   allTermsMet: boolean;
+  /** `false` while an opted-in escrow waits for payment (see `EscrowPaymentStatus`). */
+  funded?: boolean;
+  message?: string | null;
 }
 
 export interface DisbursementRecipientInput {
