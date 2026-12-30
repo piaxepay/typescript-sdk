@@ -207,6 +207,55 @@ test("card checkouts send returnUrl and expose the hosted paymentUrl", async () 
   assert.equal(payment.paymentUrl, "https://checkout.example.test/opaque-token");
 });
 
+test("card appearance is nested on the wire and preserves explicit false", async () => {
+  const calls = [];
+  const { request, response } = fixtures.payment_create_card;
+  const client = new PiaxisClient({
+    apiKey: "test_api_key",
+    baseUrl: "https://sandbox.api.gopiaxis.com/api",
+    fetch: createMockFetch([response], calls),
+  });
+
+  await client.createPayment({
+    amount: request.amount,
+    currency: request.currency,
+    paymentMethod: "card",
+    userInfo: request.user_info,
+    returnUrl: request.return_url,
+    checkout: {
+      theme: "light",
+      primaryColor: "#102938",
+      backgroundColor: "#FEFDFC",
+      buttonStyle: "square",
+      showLogo: false,
+      showSupport: true,
+      description: "Invoice 82 & delivery",
+    },
+  });
+
+  assert.deepEqual(calls[0].body, { ...request, checkout: fixtures.card_checkout_override });
+  assert.ok(calls[0].headers["x-idempotency-key"]);
+});
+
+test("unknown checkout keys reject before a card request is dispatched", async () => {
+  const calls = [];
+  const { request, response } = fixtures.payment_create_card;
+  const client = new PiaxisClient({
+    apiKey: "test_api_key",
+    baseUrl: "https://sandbox.api.gopiaxis.com/api",
+    fetch: createMockFetch([response], calls),
+  });
+
+  await assert.rejects(client.createPayment({
+    amount: request.amount,
+    currency: request.currency,
+    paymentMethod: "card",
+    userInfo: request.user_info,
+    checkout: { theme: "light", logoUrl: "https://other.example/logo.png" },
+  }), /checkout|logoUrl/i);
+  assert.equal(calls.length, 0);
+});
+
 test("money-moving POST helpers generate idempotency keys and preserve caller keys", async () => {
   const calls = [];
   const client = new PiaxisClient({

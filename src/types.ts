@@ -452,7 +452,19 @@ export interface ShopifySessionStatus {
   rejectReason: string | null;
 }
 
+/** Presentation only, for the Piaxis-hosted billing step of a card payment. */
+export interface CheckoutOverrides {
+  theme?: "auto" | "light" | "dark";
+  primaryColor?: string;
+  backgroundColor?: string;
+  buttonStyle?: "rounded" | "square" | "pill";
+  showLogo?: boolean;
+  showSupport?: boolean;
+  description?: string;
+}
+
 export interface PaymentCreateInput {
+  checkout?: CheckoutOverrides;
   amount: Amount;
   currency: string;
   paymentMethod: PaymentMethod;
