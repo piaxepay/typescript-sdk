@@ -6,6 +6,7 @@ import {
   stringValue,
 } from "../transforms";
 import type {
+  CheckoutOverrides,
   MerchantPaymentsListParams,
   PaymentCreateInput,
   PaymentDetailsResponse,
@@ -17,6 +18,30 @@ import type {
   WalletTransactionListResponse,
   WalletTransactionsListParams,
 } from "../types";
+
+const checkoutKeys = {
+  theme: "theme",
+  primaryColor: "primary_color",
+  backgroundColor: "background_color",
+  buttonStyle: "button_style",
+  showLogo: "show_logo",
+  showSupport: "show_support",
+  description: "description",
+} as const satisfies Record<keyof CheckoutOverrides, string>;
+
+function checkoutBody(input: CheckoutOverrides) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("Expected a checkout object");
+  }
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(input) as (keyof CheckoutOverrides)[]) {
+    if (!Object.prototype.hasOwnProperty.call(checkoutKeys, key)) {
+      throw new TypeError(`Unknown checkout option: ${key}`);
+    }
+    result[checkoutKeys[key]] = input[key];
+  }
+  return result;
+}
 
 export class PaymentsResource {
   constructor(private readonly http: PiaxisHttpClient) {}
@@ -34,6 +59,7 @@ export class PaymentsResource {
       products: input.products,
       customer_pays_fees: input.customerPaysFees,
       return_url: input.returnUrl,
+      checkout: input.checkout === undefined ? undefined : checkoutBody(input.checkout),
     };
     if (options.mfaCode !== undefined) {
       body.mfa_code = options.mfaCode;
